@@ -1,9 +1,12 @@
+# SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 """
 CrowPack - ZIP Handler
 표준 ZIP 및 macOS/Windows 호환성 최적화 압축 및 해제 핸들러 (반디집급 고급 기능 지원)
 """
 
+import copy
 import os
+import shutil
 import stat
 import tempfile
 import zipfile
@@ -14,7 +17,7 @@ import pyzipper
 from ..archive_safety import (
     copy_stream_limited,
     iter_source_files,
-    member_is_selected,
+    member_selector,
     safe_destination,
     validate_entries,
 )
@@ -50,6 +53,7 @@ class ZipHandler:
                     "size": info.file_size,
                     "compressed_size": info.compress_size,
                     "is_dir": is_dir,
+                    "is_link": stat.S_ISLNK(info.external_attr >> 16),
                     "crc": info.CRC,
                     "date_time": f"{info.date_time[0]}-{info.date_time[1]:02d}-{info.date_time[2]:02d} {info.date_time[3]:02d}:{info.date_time[4]:02d}",
                     "is_encrypted": bool(info.flag_bits & 0x1)
@@ -121,14 +125,17 @@ class ZipHandler:
     @staticmethod
     def delete_files_from_zip(zip_path: str, files_to_delete: List[str]) -> bool:
         """기존 ZIP 파일에서 특정 파일들 삭제"""
-        temp_zip = zip_path + ".tmp"
-        with zipfile.ZipFile(zip_path, 'r') as zin, zipfile.ZipFile(temp_zip, 'w', compression=zipfile.ZIP_DEFLATED) as zout:
-            for info in zin.infolist():
-                decoded_name = fix_zip_filename(info.filename, info.flag_bits).replace('\\', '/')
-                if not member_is_selected(decoded_name, files_to_delete):
-                    zout.writestr(info, zin.read(info.filename))
-        
-        os.replace(temp_zip, zip_path)
+        matches = member_selector(files_to_delete)
+        with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(zip_path))) as staging:
+            temp_zip = os.path.join(staging, "rewrite.zip")
+            with zipfile.ZipFile(zip_path) as zin, zipfile.ZipFile(temp_zip, "w") as zout:
+                zout.comment = zin.comment
+                for info in zin.infolist():
+                    decoded_name = fix_zip_filename(info.filename, info.flag_bits)
+                    if not matches(decoded_name):
+                        with zin.open(info) as source, zout.open(copy.copy(info), "w") as target:
+                            shutil.copyfileobj(source, target, length=1024 * 1024)
+            os.replace(temp_zip, zip_path)
         return True
 
     @staticmethod
@@ -143,9 +150,10 @@ class ZipHandler:
             infolist = zf.infolist()
             selected_infos = []
             entry_metadata = []
+            matches = member_selector(selected_files)
             for info in infolist:
                 fixed_name = fix_zip_filename(info.filename, info.flag_bits).replace('\\', '/')
-                if not member_is_selected(fixed_name, selected_files):
+                if not matches(fixed_name):
                     continue
                 mode = (info.external_attr >> 16) & 0xFFFF
                 selected_infos.append((info, fixed_name))

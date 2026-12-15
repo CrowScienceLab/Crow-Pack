@@ -1,16 +1,24 @@
+# SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 """
 CrowPack - TAR & Compressed TAR Handler
 .tar, .tar.gz (.tgz), .tar.bz2 (.tbz2), .tar.xz (.txz) 압축 및 해제 핸들러
 """
 
 import os
+import sys
 import tarfile
+from contextlib import contextmanager
 from typing import Any, Dict, List, Optional
+
+if sys.version_info >= (3, 14):
+    from compression import zstd
+else:
+    from backports import zstd
 
 from ..archive_safety import (
     copy_stream_limited,
     iter_source_files,
-    member_is_selected,
+    member_selector,
     safe_destination,
     validate_entries,
 )
@@ -19,6 +27,17 @@ from ..encoding_helper import normalize_korean_text
 
 class TarHandler:
     """TAR 및 압축된 TAR(GZ/BZ2/XZ) 핸들러"""
+
+    @classmethod
+    @contextmanager
+    def _open(cls, path, writing=False):
+        if path.lower().endswith((".tar.zst", ".tzst")):
+            with zstd.open(path, "xb" if writing else "rb") as stream:
+                with tarfile.open(fileobj=stream, mode="w|" if writing else "r:", encoding="utf-8") as archive:
+                    yield archive
+        else:
+            with tarfile.open(path, cls._get_mode(path, writing), encoding="utf-8") as archive:
+                yield archive
 
     @staticmethod
     def _get_mode(file_path: str, for_writing: bool = False) -> str:
@@ -37,8 +56,7 @@ class TarHandler:
     def list_contents(cls, file_path: str) -> List[Dict[str, Any]]:
         """TAR 내부 파일 목록 및 메타데이터 조회"""
         items = []
-        mode = cls._get_mode(file_path, for_writing=False)
-        with tarfile.open(file_path, mode, encoding='utf-8') as tf:
+        with cls._open(file_path) as tf:
             for member in tf.getmembers():
                 clean_name = normalize_korean_text(member.name).replace('\\', '/')
                 items.append({
@@ -48,7 +66,8 @@ class TarHandler:
                     "is_dir": member.isdir(),
                     "date_time": f"{member.mtime}",
                     "mode": oct(member.mode),
-                    "type": member.type
+                    "is_link": member.issym() or member.islnk(),
+                    "type": member.type.decode("ascii", "replace")
                 })
         return items
 
@@ -57,16 +76,16 @@ class TarHandler:
                 progress_callback=None) -> List[str]:
         """TAR 압축 해제 (안전한 경로 추출 & 한글 정규화)"""
         extracted = []
-        mode = cls._get_mode(file_path, for_writing=False)
         abs_target_dir = os.path.abspath(target_dir)
 
-        with tarfile.open(file_path, mode, encoding='utf-8') as tf:
+        with cls._open(file_path) as tf:
             members = tf.getmembers()
             selected_members = []
             entry_metadata = []
+            matches = member_selector(selected_files)
             for member in members:
                 clean_name = normalize_korean_text(member.name).replace('\\', '/')
-                if not member_is_selected(clean_name, selected_files):
+                if not matches(clean_name):
                     continue
                 selected_members.append((member, clean_name))
                 entry_metadata.append({
@@ -115,14 +134,13 @@ class TarHandler:
         TAR 계열 아카이브 생성
         - output_path 확장자에 따라 .tar, .tar.gz, .tar.bz2, .tar.xz 자동 판별
         """
-        mode = cls._get_mode(output_path, for_writing=True)
         
         all_targets = list(iter_source_files(file_paths, output_path))
 
         total = len(all_targets)
         os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
 
-        with tarfile.open(output_path, mode, format=tarfile.PAX_FORMAT, encoding='utf-8') as tf:
+        with cls._open(output_path, True) as tf:
             for idx, (full_p, rel_p) in enumerate(all_targets):
                 clean_name = normalize_korean_text(rel_p).replace('\\', '/')
                 if progress_callback:

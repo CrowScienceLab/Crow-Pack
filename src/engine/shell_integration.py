@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 """Per-user documented Windows registration; never writes UserChoice."""
 
 import ctypes
@@ -18,6 +19,7 @@ EXTENSIONS = (
     ".tbz2",
     ".xz",
     ".txz",
+    ".tzst",
     ".alz",
     ".egg",
     ".cab",

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "crow-pack"
-version = "1.7"
+version = "1.8"
 description = "Windows desktop archive manager with Korean filename support"
 readme = "README.md"
 requires-python = ">=3.11,<3.15"
@@ -15,15 +15,20 @@ dependencies = [
   "pycdlib>=1.20.0,<2",
   "pypdf>=6.21.4,<7",
   "Pillow>=13.0.0,<14",
+  "backports.zstd>=1.7.0,<2; python_version < '3.14'",
   "brotli>=1.2.1,<2",
   "pyzipper>=0.4.0,<0.5",
   "rarfile>=4.5,<5",
+  "winrt-runtime>=4.2.1,<5; sys_platform == 'win32'",
+  "winrt-Windows.Services.Store>=4!10,<5!0; sys_platform == 'win32'",
+  "winrt-Windows.ApplicationModel>=4!10,<5!0; sys_platform == 'win32'",
+  "winrt-Windows.Foundation.Collections>=4!10,<5!0; sys_platform == 'win32'",
   "pywin32>=311,<400; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
 build = ["pyinstaller>=6.16,<7"]
-dev = ["pip-audit>=2.9,<3", "msgpack>=1.2.3,<2", "ruff>=0.12,<1", "urllib3>=2.8.0,<3", "certifi>=2026.10.19", "filelock>=4.2.1,<5"]
+dev = ["pip-audit>=2.9,<3", "msgpack>=1.2.3,<2", "ruff>=0.12,<1", "urllib3>=2.8.0,<3", "certifi>=2026.10.19", "filelock>=4.6.1,<5"]
 
 [project.gui-scripts]
 crow-pack = "main:main"

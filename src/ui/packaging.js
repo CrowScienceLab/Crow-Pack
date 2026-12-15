@@ -1,6 +1,53 @@
-/* v1.7 packaging UI. All filesystem actions go through the native bridge. */
+// SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
+/* v1.8 packaging UI. All filesystem actions go through the native bridge. */
 const packText = (ko, en) => AppState.language === 'en' ? en : ko;
+const toolNames = {
+    smart: ['스마트 ZIP', 'Smart ZIP'],
+    inspect: ['안전 분석', 'Safety scan'],
+    duplicates: ['중복 찾기', 'Duplicates'],
+    recover: ['ZIP 복구', 'Recover ZIP'],
+    backup: ['증분 백업', 'Backup'],
+    convert: ['포맷 변환', 'Convert'],
+    batch: ['일괄 해제', 'Batch extract'],
+    cbz: ['CBZ 만들기', 'Create CBZ'],
+    privacy: ['파일명까지 암호화', 'Encrypt file names'],
+    split: ['분할 압축', 'Split archive'],
+  };
 let toolPaths = [];
+let toolQueue = {running: null, pending: []};
+const toolHistory = [];
+function renderQueue() {
+  const panel = document.getElementById('packQueue');
+  if (!panel) return;
+  panel.hidden = !toolQueue.running;
+  const label = action => packText(...toolNames[action]);
+  if (toolQueue.running) {
+    document.getElementById('packQueueLabel').textContent = packText('진행 중 · ', 'Running · ') + label(toolQueue.running)
+      + (toolQueue.pending.length ? packText('   /   대기 ', '   /   Waiting ') + toolQueue.pending.length + ' · ' + toolQueue.pending.map(label).join(' → ') : '');
+  }
+  document.getElementById('packCancelWaiting').hidden = !toolQueue.pending.length;
+  document.getElementById('packCancelWaiting').textContent = packText('대기 취소', 'Clear waiting');
+  document.getElementById('packRun').textContent = toolQueue.running ? packText('대기열에 추가', 'Add to queue') : packText('실행', 'Run');
+}
+
+function workflowReport(action, data) {
+  if (action === 'smart') return packText('압축 ', 'Deflated ') + data.deflated + packText('개 · 무압축 ', ' · Stored ') + data.stored + '\n' + data.output;
+  if (action === 'duplicates') return packText('중복 그룹 ', 'Duplicate groups ') + data.groups.length +
+    packText(' · 절약 가능 ', ' · Potential savings ') + formatBytes(data.savings) +
+    data.groups.map((files,i) => '\n\n#' + (i+1) + '\n' + files.join('\n')).join('');
+  if (action === 'recover') return packText('복구 ', 'Recovered ') + data.recovered + packText(' · 제외 ', ' · Skipped ') +
+    data.skipped.length + '\n' + [data.output, ...data.skipped].join('\n');
+  if (action === 'backup') return data.output ? packText('추가·변경 ', 'Added or changed ') + data.changed +
+    packText(' · 삭제 기록 ', ' · Removed ') + data.removed.length + '\n' + data.output : packText('변경된 파일이 없습니다.', 'No changes.');
+  if (action === 'inspect') {
+    const reasons = {active:['실행 가능', 'Executable'], double:['이중 확장자','Double extension'], bidi:['방향 제어 문자','Directional control'],
+      ratio:['높은 압축률','High ratio'], encrypted:['암호화','Encrypted'], policy:['안전 규칙','Safety policy']};
+    return packText('검사 항목 ', 'Entries ') + data.count + packText(' · 주의 ', ' · Warnings ') + data.total +
+      (data.total > data.warnings.length ? packText(' (처음 500건)', ' (first 500)') : '') + '\n' +
+      data.warnings.map(([reason,name]) => '[' + packText(...reasons[reason]) + '] ' + name).join('\n');
+  }
+  return String(data);
+}
 let lastToolText = '';
 let manualUpdateCheck = false;
 let isPackagedDistribution = null;
@@ -120,11 +167,12 @@ window.applyPackLanguage = () => {
 
   const updateDesc = document.getElementById('packUpdateDescription');
   if (updateDesc) {
-    updateDesc.textContent = isPackagedDistribution
-      ? packText('이 설치본의 업데이트는 Microsoft Store에서 관리합니다.', 'Microsoft Store manages updates for this installation.')
+    updateDesc.textContent = isPackagedDistribution === undefined
+      ? packText('설치 유형 미확인', 'Unknown installation type')
+      : isPackagedDistribution
+      ? packText('실행할 때 Microsoft Store에서 업데이트를 확인합니다.', 'Checks Microsoft Store for updates on launch.')
       : packText('실행할 때 새 GitHub 릴리스를 자동으로 확인합니다.', 'Automatically checks GitHub for new releases on launch.');
   }
-  if (isPackagedDistribution) document.getElementById('btnToolUpdate').textContent = packText('Store 열기', 'Open Store');
   renderWindowsAssociations();
 
   const labels = {
@@ -145,15 +193,8 @@ window.applyPackLanguage = () => {
   const renumberSpan = document.getElementById('packRenumberLabel');
   if (renumberSpan) renumberSpan.textContent = packText('페이지 번호로 이름 정리', 'Number pages naturally');
 
-  const names = {
-    convert: ['포맷 변환', 'Convert'],
-    batch: ['일괄 해제', 'Batch extract'],
-    cbz: ['CBZ 만들기', 'Create CBZ'],
-    privacy: ['파일명까지 암호화', 'Encrypt file names'],
-    split: ['분할 압축', 'Split archive'],
-  };
   document.querySelectorAll('.pack-tool-tab').forEach((button) => {
-    button.lastElementChild.textContent = packText(...names[button.dataset.action]);
+    button.lastElementChild.textContent = packText(...toolNames[button.dataset.action]);
   });
   for (const id of ['packToolsButton', 'packSettingsButton']) {
     const button = document.getElementById(id);
@@ -176,7 +217,8 @@ window.applyPackLanguage = () => {
   refreshPackPaths();
   if (document.getElementById('packAction')) updateToolFields();
   if (window.updateCompressSecurityUi) window.updateCompressSecurityUi();
-  if (lastUpdateResult) handleUpdateCheck(lastUpdateResult, false);
+  renderQueue();
+  if (lastUpdateResult && !lastUpdateResult.update_available) handleUpdateCheck(lastUpdateResult, false);
 };
 
 function packModal(id, title, content) {
@@ -192,9 +234,10 @@ function packModal(id, title, content) {
 function openPackTools(paths = [], action = 'convert') {
   toolPaths = Array.from(new Set(paths || []));
   document.getElementById('packAction').value = action;
-  document.getElementById('packResult').textContent = '';
+  document.getElementById('packResult').textContent = toolHistory.join('\n\n');
   refreshPackPaths();
   document.getElementById('packTools').classList.add('active');
+  document.querySelector('#packTools .modal-body').scrollTop = 0;
   updateToolFields();
 }
 window.openPackTools = openPackTools;
@@ -206,6 +249,11 @@ function updateToolFields() {
     button.setAttribute('aria-selected', String(button.dataset.action === action));
   });
   const descriptions = {
+    smart: ['스마트 ZIP', '파일 형식과 표본 압축률에 따라 압축하거나 그대로 저장합니다.'],
+    inspect: ['안전 분석', '압축파일 하나에서 의심스러운 이름·경로·압축률을 검사합니다. 바이러스 검사는 아닙니다.'],
+    duplicates: ['중복 찾기', '크기와 SHA-256이 같은 파일을 묶어 절약 가능한 용량을 표시합니다. 원본은 유지됩니다.'],
+    recover: ['ZIP 복구', '목록을 읽을 수 있는 ZIP에서 CRC 검사를 통과한 일반 파일만 새 ZIP에 저장합니다.'],
+    backup: ['증분 백업', '원본 밖의 같은 백업 폴더를 선택하세요. 처음에는 전체, 다음에는 변경 파일과 삭제 기록만 저장합니다.'],
     convert: ['포맷 변환', '압축 파일을 ZIP, 7Z 또는 TAR 계열 형식으로 안전하게 변환합니다.'],
     batch: ['일괄 해제', '여러 압축 파일을 선택한 위치에 한 번에 풀어냅니다.'],
     cbz: ['CBZ 만들기', '이미지를 자연스러운 순서로 정리해 만화책용 CBZ를 만듭니다.'],
@@ -213,6 +261,11 @@ function updateToolFields() {
     split: ['분할 압축', '큰 압축 파일을 선택한 크기의 번호 파일로 나눕니다.'],
   };
   const english = {
+    smart: ['Smart ZIP', 'Use file type and a compression sample to choose Deflate or Store.'],
+    inspect: ['Safety scan', 'Check names, paths and ratios in one archive. This is not an antivirus scan.'],
+    duplicates: ['Duplicates', 'Compare sizes and SHA-256 hashes. No files are removed.'],
+    recover: ['Recover ZIP', 'Copy only unencrypted files that pass CRC checks from a ZIP with a readable directory.'],
+    backup: ['Incremental backup', 'Reuse a folder outside the sources. After a full ZIP, save changes and a record of deletions.'],
     convert: ['Convert', 'Convert an archive to ZIP, 7Z, or a TAR format.'],
     batch: ['Batch extract', 'Extract several archives into the selected location.'],
     cbz: ['Create CBZ', 'Arrange images in natural order and create a comic book archive.'],
@@ -238,6 +291,8 @@ function handleUpdateCheck(result, manual = false) {
   const status = document.getElementById('packUpdateStatus');
   if (!result.success) {
     const reasons = {
+      channel_error: packText('설치 유형을 확인하지 못했습니다. 다시 시도하세요.', 'Could not identify the installation. Try again.'),
+      store_error: packText('Microsoft Store에서 확인할 수 없습니다. 인터넷 연결과 Store 로그인 상태를 확인하세요.', 'Could not check Microsoft Store. Check your connection and Store sign-in.'),
       rate_limit: packText('GitHub 요청이 제한되어 버전을 확인하지 못했습니다. 잠시 후 다시 시도하세요.', 'GitHub limited the request. Try again later.'),
       http_error: packText('GitHub 서버 응답 오류로 버전을 확인하지 못했습니다.', 'A GitHub server error prevented the version check.'),
       tls_error: packText('보안 연결을 확인하지 못했습니다. Windows 날짜·시간과 인증서를 확인하세요.', 'Could not verify the secure connection. Check the Windows clock and certificates.'),
@@ -245,7 +300,8 @@ function handleUpdateCheck(result, manual = false) {
       network_error: packText('최신 버전을 확인하지 못했습니다. 인터넷 연결 후 다시 시도하세요.', 'Could not check for updates. Check your connection and try again.')
     };
     if (status) { status.textContent = reasons[result.error_code] || reasons.network_error; status.title = result.error || ''; }
-    if (manual) alert(`${packText('업데이트 확인 실패', 'Update check failed')}\n${result.error}`);
+    if (manual && reasons[result.error_code]) alert(reasons[result.error_code]);
+    else if (manual) alert(`${packText('업데이트 확인 실패', 'Update check failed')}\n${result.error}`);
     return;
   }
   if (status) status.title = '';
@@ -254,13 +310,12 @@ function handleUpdateCheck(result, manual = false) {
     if (manual) alert(`CrowPack v${result.version}\n${packText('현재 최신 버전을 사용하고 있습니다.', 'You are using the latest version.')}`);
     return;
   }
-  if (status) status.textContent = `${result.latest_tag} ${packText('사용 가능', 'available')}`;
+  if (status) status.textContent = `${result.store_managed ? 'Microsoft Store' : result.latest_tag} ${packText('사용 가능', 'available')}`;
   const size = result.asset_size ? ` (${formatBytes(result.asset_size)})` : '';
   if (result.store_managed) {
     const approved = confirm(
       `${packText('새 CrowPack 버전을 사용할 수 있습니다.', 'A new CrowPack version is available.')}\n\n` +
-      `${result.version} → ${result.latest_tag}\n` +
-      `${packText('Microsoft Store 업데이트 페이지를 여시겠습니까?', 'Open the Microsoft Store update page?')}`
+      packText('Microsoft Store를 열고 ‘업데이트’를 선택하세요. 지금 열까요?', 'Select Update on the Microsoft Store page. Open it now?')
     );
     if (!approved) {
       if (status) status.textContent = packText('업데이트를 나중에 진행합니다.', 'Update postponed.');
@@ -273,7 +328,7 @@ function handleUpdateCheck(result, manual = false) {
           ? packText('Microsoft Store를 열었습니다.', 'Microsoft Store opened.')
           : packText('Microsoft Store를 열 수 없습니다.', 'Could not open Microsoft Store.');
       }
-      if (!opened.success && manual) alert(opened.error);
+      if (!opened.success) alert(packText('Microsoft Store에서 CrowPack을 검색해 업데이트하세요.', 'Search for CrowPack in Microsoft Store to update.'));
     });
     return;
   }
@@ -292,13 +347,6 @@ function handleUpdateCheck(result, manual = false) {
 
 function requestUpdateCheck(manual = false) {
   if (!AppState.pyBridge || isPackagedDistribution === null) return;
-  if (isPackagedDistribution) {
-    if (manual) AppState.pyBridge.openStoreUpdate(raw => {
-      const result = JSON.parse(raw);
-      if (!result.success) alert(packText('Microsoft Store를 열 수 없습니다.', 'Could not open Microsoft Store.'));
-    });
-    return;
-  }
   manualUpdateCheck = manualUpdateCheck || manual;
   document.getElementById('packUpdateStatus').title = '';
   document.getElementById('packUpdateStatus').textContent = packText('최신 버전을 확인하는 중입니다…', 'Checking for updates…');
@@ -354,7 +402,7 @@ handleDroppedFiles = function(paths) {
     addPathsToPackTools(paths);
     return;
   }
-  if (paths.length > 1 && paths.every((p) => /\.(zip|7z|rar|alz|egg|tar|gz|bz2|xz|cab|iso|cbz)$/i.test(p))) {
+  if (paths.length > 1 && paths.every((p) => /\.(zip|7z|rar|alz|egg|tar|gz|bz2|xz|tar\.zst|tzst|cab|iso|cbz)$/i.test(p))) {
     openPackTools(paths, 'batch');
     return;
   }
@@ -370,13 +418,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const tools = packModal('packTools', '도구', `
     <input type="hidden" id="packAction" value="convert">
     <div class="pack-tool-tabs" role="tablist" aria-label="도구 선택">
-      ${[['convert', 'convert', '포맷 변환'], ['batch', 'batch', '일괄 해제'], ['cbz', 'cbz', 'CBZ 만들기'], ['privacy', 'privacy', '파일명까지 암호화'], ['split', 'split', '분할 압축']].map(([action, icon, label]) => `<button class="pack-tool-tab" data-action="${action}" role="tab"><span class="pack-tool-icon">${window.CrowIcons[icon]}</span><span>${label}</span></button>`).join('')}
+      ${[['convert', 'convert', '포맷 변환'], ['batch', 'batch', '일괄 해제'], ['cbz', 'cbz', 'CBZ 만들기'], ['privacy', 'privacy', '파일명까지 암호화'], ['split', 'split', '분할 압축'],
+        ['smart','newArchive','스마트 ZIP'], ['inspect','test','안전 분석'], ['duplicates','search','중복 찾기'],
+        ['recover','openArchive','ZIP 복구'], ['backup','folderUp','증분 백업']].map(([action, icon, label]) => `<button class="pack-tool-tab" data-action="${action}" role="tab"><span class="pack-tool-icon">${window.CrowIcons[icon]}</span><span>${label}</span></button>`).join('')}
     </div>
     <div class="pack-tool-intro"><strong id="packToolTitle"></strong><span id="packToolDescription"></span></div>
     <div class="pack-row"><button class="btn" id="packSelect">파일 선택</button><button class="btn" id="packFolder">폴더 추가</button><button class="btn" id="packClear">비우기</button></div>
     <pre id="packPaths" class="pack-result is-empty"></pre>
     <div class="pack-options-grid">
-      <label data-actions="convert split">출력 형식<select class="form-control" id="packFormat">${['ZIP', '7Z', 'TAR', 'TAR.GZ', 'TAR.BZ2', 'TAR.XZ'].map((x) => `<option>${x}</option>`).join('')}</select></label>
+      <label data-actions="convert split">출력 형식<select class="form-control" id="packFormat">${['ZIP', '7Z', 'TAR', 'TAR.GZ', 'TAR.BZ2', 'TAR.XZ', 'TAR.ZST'].map((x) => `<option>${x}</option>`).join('')}</select></label>
       <label data-actions="convert batch">원본 비밀번호<input type="password" id="packPassword" class="form-control" autocomplete="off"></label>
       <label data-actions="convert privacy">새 비밀번호<input type="password" id="packOutputPassword" class="form-control" autocomplete="off"></label>
       <label data-actions="privacy">비밀번호 확인<input type="password" id="packToolPasswordConfirm" class="form-control" autocomplete="off"></label>
@@ -384,9 +434,14 @@ document.addEventListener('DOMContentLoaded', () => {
       <label data-actions="split">분할 크기<select id="packSplitSize" class="form-control"><option value="10">10 MB</option><option value="50">50 MB</option><option value="100" selected>100 MB</option><option value="500">500 MB</option><option value="1024">1 GB</option></select></label>
       <label data-actions="cbz" class="pack-check"><input type="checkbox" id="packRenumber" checked><span id="packRenumberLabel">페이지 번호로 이름 정리</span></label>
     </div>
+    <div id="packQueue" hidden><span id="packQueueLabel"></span><button id="packCancelWaiting" class="btn"></button><progress id="packProgress"></progress><small id="packNow"></small></div>
     <button id="packRun" class="btn primary">실행</button>
     <pre id="packResult" class="pack-result" role="status"></pre><button id="packCopy" class="btn">결과 복사</button>`);
 
+  const footer = document.createElement('div');
+  footer.className = 'modal-footer';
+  footer.append(document.getElementById('packRun'));
+  tools.querySelector('.compact-modal').append(footer);
   const settings = packModal('packSettings', '설정', `
     <section class="settings-section"><h3 id="packSectionDisplayTitle">화면</h3><div id="packGeneral"></div></section>
     <section class="settings-section"><h3 id="packSectionWindowsTitle">Windows 연결</h3>
@@ -394,7 +449,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="settings-action-row" id="packShellIntegration"><div><strong id="packShellTitle">탐색기 우클릭 메뉴</strong><span id="packShellDesc">압축 및 해제 명령을 표시합니다.</span></div><div class="pack-row"><button class="btn" id="packShellOn">사용</button><button class="btn" id="packShellOff">해제</button></div></div>
     </section>
     <section class="settings-section"><h3 id="packSectionUpdateTitle">업데이트</h3>
-      <div class="settings-action-row"><div><strong>CrowPack v1.7</strong><span id="packUpdateDescription">실행할 때 새 GitHub 릴리스를 자동으로 확인합니다.</span><span id="packUpdateStatus" role="status"></span></div><div id="packUpdateButton"></div></div>
+      <div class="settings-action-row"><div><strong>CrowPack v1.8</strong><span id="packUpdateDescription">실행할 때 새 GitHub 릴리스를 자동으로 확인합니다.</span><span id="packUpdateStatus" role="status"></span></div><div id="packUpdateButton"></div></div>
     </section>`);
 
   document.body.insertAdjacentHTML('beforeend', `
@@ -429,6 +484,7 @@ document.addEventListener('DOMContentLoaded', () => {
     b.onclick = () => {
       modal.classList.add('active');
       if (modal === settings) refreshWindowsAssociations();
+      else if (!toolQueue.running) modal.querySelector('.modal-body').scrollTop = 0;
     };
     nav.insertBefore(b, document.getElementById('btnToolInfo'));
     b.querySelector('.tool-btn-label').dataset.i18n = id;
@@ -519,7 +575,7 @@ document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('.pack-tool-tab').forEach((button) => {
     button.onclick = () => {
       document.getElementById('packAction').value = button.dataset.action;
-      document.getElementById('packResult').textContent = '';
+      document.getElementById('packResult').textContent = toolHistory.join('\n\n');
       updateToolFields();
     };
   });
@@ -573,20 +629,23 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('packUpdateStatus').textContent = packText('확인 중…', 'Checking…');
     requestUpdateCheck(true);
   };
+  document.getElementById('packCancelWaiting').onclick = () => AppState.pyBridge?.clearWaitingTools();
   document.getElementById('packRun').onclick = () => {
-    if (!toolPaths.length || !AppState.pyBridge) return;
+    if (!AppState.pyBridge) return;
+    if (!toolPaths.length) {
+      document.getElementById('packSelect').click();
+      return;
+    }
     const action = document.getElementById('packAction').value;
     const value = (id) => document.getElementById(id).value;
-    if (action === 'convert' && toolPaths.length !== 1) {
-      alert(packText('변환할 파일 한 개를 선택하세요.', 'Select one file to convert.'));
+    if (['convert','recover','inspect'].includes(action) && toolPaths.length !== 1) {
+      alert(packText('파일 한 개를 선택하세요.', 'Select one file.'));
       return;
     }
     if (action === 'privacy' && (!value('packOutputPassword') || value('packOutputPassword') !== value('packToolPasswordConfirm'))) {
       alert(packText('비밀번호와 확인 값이 일치해야 합니다.', 'Enter matching passwords.'));
       return;
     }
-    document.getElementById('packRun').disabled = true;
-    document.getElementById('packResult').textContent = packText('처리 중…', 'Working…');
     AppState.pyBridge.runTool(JSON.stringify({
       action,
       paths: toolPaths,
@@ -605,9 +664,19 @@ document.addEventListener('DOMContentLoaded', () => {
   const timer = setInterval(() => {
     if (!AppState.pyBridge) return;
     clearInterval(timer);
+    AppState.pyBridge.queueChanged.connect(raw => {
+      const previous = toolQueue.running;
+      toolQueue = JSON.parse(raw);
+      if (previous !== toolQueue.running) {
+        document.getElementById('packNow').textContent = '';
+        document.getElementById('packProgress').removeAttribute('value');
+      }
+      renderQueue();
+      if (toolQueue.running && !previous) document.getElementById('packQueue').scrollIntoView({block:'nearest'});
+    });
     AppState.pyBridge.toolFinished.connect((raw) => {
       const result = JSON.parse(raw);
-      document.getElementById('packRun').disabled = false;
+
       if (!result.success) {
         lastToolText = result.cancelled ? packText('취소됨', 'Cancelled') : result.error;
       } else if (result.action === 'batch') {
@@ -615,19 +684,33 @@ document.addEventListener('DOMContentLoaded', () => {
         lastToolText = `${packText('성공', 'Success')}: ${ok} · ${packText('실패', 'Failed')}: ${result.result.length - ok}\n` +
           result.result.map((x) => `${x.success ? '✓' : '✕'} ${x.path}\n${x.error || x.output_dir}`).join('\n');
       } else {
-        lastToolText = String(result.result);
+        lastToolText = workflowReport(result.action, result.result);
       }
-      document.getElementById('packResult').textContent = lastToolText;
+      const heading = result.action ? packText(...toolNames[result.action]) + ' · ' : '';
+      toolHistory.unshift(heading + lastToolText);
+      toolHistory.length = Math.min(toolHistory.length, 12);
+      const report = document.getElementById('packResult');
+      report.textContent = toolHistory.join('\n\n');
+      report.scrollTop = 0;
+      if (document.getElementById('packTools').classList.contains('active')) report.scrollIntoView({block:'nearest'});
     });
     AppState.pyBridge.progressEvent.connect((cur, total, name) => {
-      if (document.getElementById('packRun').disabled) {
-        document.getElementById('packResult').textContent = `${cur} / ${total}\n${name}`;
-      }
+      if (!toolQueue.running) return;
+      const bar = document.getElementById('packProgress');
+      bar.max = Math.max(1, total);
+      bar.value = cur;
+      document.getElementById('packNow').textContent = cur + ' / ' + total + ' · ' + name;
     });
     AppState.pyBridge.updateCheckFinished.connect((raw) => {
       const manual = manualUpdateCheck;
       manualUpdateCheck = false;
-      handleUpdateCheck(JSON.parse(raw), manual);
+      const result = JSON.parse(raw);
+      const showResult = () => handleUpdateCheck(result, manual);
+      if (windowsSetup.open && result.update_available) {
+        windowsSetup.addEventListener('close', showResult, {once: true});
+      } else {
+        showResult();
+      }
     });
     AppState.pyBridge.updateProgress.connect((cur, total) => {
       const percent = Math.min(100, Math.round(cur * 100 / Math.max(1, total)));
@@ -646,17 +729,20 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     AppState.pyBridge.getDistributionInfo(raw => {
       const distribution = JSON.parse(raw);
-      isPackagedDistribution = Boolean(distribution.packaged);
-      document.getElementById('packShellIntegration').hidden = isPackagedDistribution;
+      const fingerprint = document.getElementById('sourceFingerprint');
+      if (distribution.source_sha256) {
+        fingerprint.textContent = 'SHA-256 · ' + distribution.source_sha256.slice(0, 16);
+        fingerprint.title = distribution.source_sha256;
+      }
+      isPackagedDistribution = distribution.channel === 'unknown' ? undefined : Boolean(distribution.packaged);
+      document.getElementById('packShellIntegration').hidden = isPackagedDistribution !== false;
       shortcut.hidden = !distribution.desktop_setup;
       applyPackLanguage();
       if (distribution.offer_windows_setup) {
         openWindowsSetup();
         AppState.pyBridge.markWindowsSetupSeen();
-        windowsSetup.addEventListener('close', () => requestUpdateCheck(false), {once: true});
-      } else {
-        requestUpdateCheck(false);
       }
+      requestUpdateCheck(false);
     });
     if (window.pendingShellAction) window.handleShellAction(...window.pendingShellAction);
     if (window.pendingNativeDrop) {

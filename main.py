@@ -2,7 +2,7 @@
 # Official upstream: https://github.com/CrowScienceLab/Crow-Pack
 """
 CrowPack - Main Application Entry Point
-CrowPack v1.7 - 압축과 풀기 앱 (제작: Crow Science Lab)
+CrowPack v1.8 - 압축과 풀기 앱 (제작: Crow Science Lab)
 """
 
 import json

@@ -2031,7 +2031,9 @@ body {
 }
 
 #packTools #packResult {
-  max-height: 55px;
+  max-height: min(25vh, 170px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 #packTools #packRun {
@@ -2190,3 +2192,24 @@ body {
     transition: none;
   }
 }
+
+/* Two compact rows leave space for the running task and its report. */
+#packTools .pack-tool-tabs { flex: none; gap: 5px; }
+#packTools .pack-tool-tab { min-height: 52px; grid-template-rows: 20px auto; padding: 5px 3px; gap: 3px; }
+#packTools .pack-tool-icon, #packTools .pack-tool-icon svg { width: 20px; height: 20px; }
+#packTools .modal-body > * { flex-shrink: 0; }
+#packQueue:not([hidden]) {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+  gap: 5px; padding: 9px 12px; border-radius: 9px; background: var(--accent-soft);
+  color: var(--text-primary); font-size: 12px; overflow-wrap: anywhere;
+}
+#packProgress, #packNow { grid-column: 1/-1; width: 100%; accent-color: var(--accent-beak); }
+#packNow { color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#packQueue [hidden] { display: none; }
+
+#packTools .modal-footer { flex-shrink: 0; padding-block: 8px; }
+#packTools .modal-body { padding-block: 10px; gap: 7px; }
+#packTools .pack-tool-intro { min-height: auto; }
+#packTools .pack-tool-intro strong { display: none; }
+#packTools .pack-tool-tab { min-height: 43px; grid-template-rows: 17px auto; gap: 2px; padding: 4px 2px; }
+#packTools .pack-tool-icon, #packTools .pack-tool-icon svg { width: 17px; height: 17px; }

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 """Native dialogs and background jobs for packaging tools."""
 
 import hashlib
@@ -6,6 +7,7 @@ import os
 import secrets
 import string
 import threading
+from collections import deque
 from pathlib import Path
 from urllib.parse import quote
 
@@ -24,9 +26,11 @@ from ..engine.packaging_tools import (
     sha256,
     verify_checksum,
 )
+from ..engine.workflows import duplicates, incremental_backup, inspect_archive, recover_zip, smart_zip
 
 
 class ToolsBridge(QObject):
+    queueChanged = Signal(str)
     toolFinished = Signal(str)
     dragStatus = Signal(str)
     _dragReady = Signal(str)
@@ -34,6 +38,9 @@ class ToolsBridge(QObject):
     def __init__(self):
         super().__init__()
         self._job = None
+        self._pending = deque()
+        self._queue_lock = threading.Lock()
+        self._running = None
         self._drag_manager = None
         self._drag_cache = None
         self._drag_job = None
@@ -101,28 +108,32 @@ class ToolsBridge(QObject):
 
     @Slot(str)
     def runTool(self, options_json):
-        if self._job and self._job.is_alive():
-            self.toolFinished.emit(json.dumps({"success": False, "error": "다른 작업이 실행 중입니다."}))
-            return
         try:
+            if self._update_job and self._update_job.is_alive():
+                raise ValueError(self._ui_text("업데이트 진행 중입니다.", "An update is in progress."))
             options = json.loads(options_json)
             action = options["action"]
             paths = options.get("paths", [])
+            if not paths or (action in {"inspect", "recover", "convert"} and len(paths) != 1):
+                raise ValueError("파일 선택 확인 / Check selected files")
             output = ""
-            if action in {"convert", "cbz", "privacy", "split"}:
-                if action == "cbz":
+            if action in {"convert", "cbz", "privacy", "split", "smart", "recover"}:
+                if action in {"smart", "recover"}:
+                    suffix = ".zip"
+                elif action == "cbz":
                     suffix = ".cbz"
                 elif action == "privacy":
                     suffix = ".7z"
                 else:
                     suffix = FORMATS.get(options.get("format"), ".zip")
-                default = "result" + suffix
+                default = {"smart": "Smart", "recover": "Recovered"}.get(action, "result") + suffix
                 output, _ = QFileDialog.getSaveFileName(self.parent_widget, self._ui_text("저장 위치", "Save output"), default, "All files (*)")
                 if not output:
                     self.toolFinished.emit(json.dumps({"success": False, "cancelled": True}))
                     return
-            elif action == "batch":
-                output = QFileDialog.getExistingDirectory(self.parent_widget, self._ui_text("해제할 폴더", "Choose extraction folder"))
+            elif action in {"batch", "backup"}:
+                label = self._ui_text("백업 폴더", "Backup folder") if action == "backup" else self._ui_text("해제할 폴더", "Choose extraction folder")
+                output = QFileDialog.getExistingDirectory(self.parent_widget, label)
                 if not output:
                     self.toolFinished.emit(json.dumps({"success": False, "cancelled": True}))
                     return
@@ -135,7 +146,17 @@ class ToolsBridge(QObject):
                         else:
                             self.progressEvent.emit(current, total, name)
                     password = options.get("password") or None
-                    if action == "convert":
+                    if action == "smart":
+                        result = smart_zip(paths, output, progress)
+                    elif action == "backup":
+                        result = incremental_backup(paths, output, progress)
+                    elif action == "inspect":
+                        result = inspect_archive(paths[0], progress)
+                    elif action == "duplicates":
+                        result = duplicates(paths, progress)
+                    elif action == "recover":
+                        result = recover_zip(paths[0], output, progress)
+                    elif action == "convert":
                         result = convert_archive(
                             paths[0],
                             output,
@@ -181,14 +202,39 @@ class ToolsBridge(QObject):
                         json.dumps({"success": True, "action": action, "result": result}, ensure_ascii=False)
                     )
                 except Exception as exc:
-                    self.toolFinished.emit(json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False))
+                    self.toolFinished.emit(json.dumps({"success": False, "action": action, "error": str(exc)}, ensure_ascii=False))
                 finally:
                     options.clear()
 
-            self._job = threading.Thread(target=work, daemon=False)
-            self._job.start()
+            with self._queue_lock:
+                self._pending.append((action, work))
+                if self._running is None:
+                    self._running, first = self._pending.popleft()
+                    self._job = threading.Thread(target=self._drain_tools, args=(first,), daemon=False)
+                    self._job.start()
+                self._publish_queue()
         except Exception as exc:
             self.toolFinished.emit(json.dumps({"success": False, "error": str(exc)}, ensure_ascii=False))
+
+    def _publish_queue(self):
+        self.queueChanged.emit(json.dumps({"running": self._running, "pending": [x[0] for x in self._pending]}))
+
+    @Slot()
+    def clearWaitingTools(self):
+        with self._queue_lock:
+            self._pending.clear()
+            self._publish_queue()
+
+    def _drain_tools(self, work):
+        while True:
+            work()
+            with self._queue_lock:
+                if not self._pending:
+                    self._running = None
+                    self._publish_queue()
+                    return
+                self._running, work = self._pending.popleft()
+                self._publish_queue()
 
     @Slot(str, str, str, result=str)
     def dragArchiveItems(self, source, selected_json, password):

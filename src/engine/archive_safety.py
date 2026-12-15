@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 """Shared safety checks for untrusted archive content."""
 
 from __future__ import annotations
@@ -91,16 +92,21 @@ def safe_destination(root: str, member_name: str) -> str:
     return destination
 
 
-def member_is_selected(member_name: str, selected_files: Iterable[str] | None) -> bool:
-    """Match a selected file or every descendant of a selected directory."""
+def member_selector(selected_files: Iterable[str] | None):
+    """Index selections once and check only the member and its ancestors."""
     if selected_files is None:
+        return lambda name: True
+    choices = {str(path).replace("\\", "/").rstrip("/") for path in selected_files}
+
+    def matches(member_name: str) -> bool:
+        name = member_name.replace("\\", "/").rstrip("/")
+        while name not in choices:
+            name, separator, _ = name.rpartition("/")
+            if not separator:
+                return False
         return True
-    normalized = member_name.replace("\\", "/").rstrip("/")
-    for selected in selected_files:
-        choice = str(selected).replace("\\", "/").rstrip("/")
-        if normalized == choice or normalized.startswith(f"{choice}/"):
-            return True
-    return False
+
+    return matches
 
 
 def validate_entries(
@@ -153,6 +159,8 @@ def copy_stream_limited(
                 written += len(chunk)
                 if written > policy.max_file_size:
                     raise ArchiveSecurityError("해제 중 단일 파일 크기 제한을 초과했습니다.")
+                if expected_size is not None and written > expected_size:
+                    raise ArchiveSecurityError("아카이브 헤더에 기록된 크기를 초과했습니다.")
                 target.write(chunk)
         if expected_size is not None and written != expected_size:
             raise ArchiveSecurityError(
@@ -168,6 +176,9 @@ def copy_stream_limited(
 
 def iter_source_files(paths: Iterable[str], output_path: str | None = None):
     """Yield regular source files without following links or including output."""
+    def raise_walk_error(error):
+        raise error
+
     output_real = os.path.realpath(output_path) if output_path else None
     seen: set[str] = set()
     for path in paths:
@@ -176,7 +187,7 @@ def iter_source_files(paths: Iterable[str], output_path: str | None = None):
             raise ArchiveSecurityError(f"링크 원본은 압축하지 않습니다: {path}")
         if os.path.isdir(absolute):
             base_dir = os.path.dirname(absolute)
-            for root, dirs, files in os.walk(absolute, followlinks=False):
+            for root, dirs, files in os.walk(absolute, followlinks=False, onerror=raise_walk_error):
                 linked_dirs = [name for name in dirs if is_link_or_junction(os.path.join(root, name))]
                 if linked_dirs:
                     raise ArchiveSecurityError(f"링크 폴더는 압축하지 않습니다: {os.path.join(root, linked_dirs[0])}")

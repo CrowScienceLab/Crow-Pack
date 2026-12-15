@@ -42,7 +42,7 @@ def main():
                 if(status.textContent.includes('최신 버전입니다') || status.textContent.includes('up to date')) errors.push('false current status');
                 if(status.textContent.includes(' / ')) errors.push('mixed language status');
                 if(status.title!=='HTTP 403') errors.push('missing error details');
-                handleUpdateCheck({success:true,update_available:false,version:'1.7'},false);
+                handleUpdateCheck({success:true,update_available:false,version:'1.8'},false);
                 if(!status.textContent.includes(lang==='ko'?'최신':'up to date')) errors.push('missing current status');
                 if(status.title) errors.push('stale error tooltip');
             }
@@ -64,7 +64,7 @@ def main():
             if (!encoding.getAttribute('aria-label').includes('한국어') || !pdf.textContent.includes('2쪽')) errors.push('Existing reports do not follow language changes');
             if (document.querySelector('input[name="pdfPreset"]:checked').value !== 'high') errors.push('Language changed selected PDF preset');
             const bridge = AppState.pyBridge;
-            let githubChecks = 0, storeOpens = 0;
+            let checks = 0, storeOpens = 0;
             AppState.pyBridge = {
                 integrationStatus: callback => callback(JSON.stringify([
                     {extension:'.zip',handler:'Other archiver',assigned:true,is_crowpack:false},
@@ -72,7 +72,7 @@ def main():
                     {extension:'.cbz',handler:'CrowPack',assigned:true,is_crowpack:true}
                 ])),
                 createDesktopShortcut: callback => callback(JSON.stringify({success:true,state:'created'})),
-                checkForUpdatesAsync: () => githubChecks++,
+                checkForUpdatesAsync: () => checks++,
                 openStoreUpdate: callback => { storeOpens++; callback(JSON.stringify({success:true})); }
             };
             const previousChannel = isPackagedDistribution;
@@ -87,9 +87,19 @@ def main():
             if (!document.getElementById('packWindowsSetupStatus').textContent.includes('Desktop shortcut created')) errors.push('Shortcut feedback');
             document.getElementById('packFinishWindowsSetup').click();
             if (setup.open) errors.push('Windows setup did not close');
+            const oldConfirm = window.confirm;
+            let prompts = 0;
+            window.confirm = () => ++prompts === 2;
+            const update = {success:true, store_managed:true, update_available:true};
             requestUpdateCheck(false);
+            handleUpdateCheck(update);
+            applyLanguage('ko');
+            if (prompts !== 1 || storeOpens) errors.push('Postponed update repeated');
             requestUpdateCheck(true);
-            if (githubChecks !== 0 || storeOpens !== 1) errors.push('Wrong update channel');
+            handleUpdateCheck(update, true);
+            if (checks !== 2 || storeOpens !== 1 || prompts !== 2) errors.push('Wrong update channel');
+            manualUpdateCheck = false;
+            window.confirm = oldConfirm;
             AppState.pyBridge = bridge;
             isPackagedDistribution = previousChannel;
             applyLanguage('ko');

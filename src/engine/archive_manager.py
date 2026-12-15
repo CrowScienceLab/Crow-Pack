@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 """
 CrowPack - Unified Archive Manager
 압축 포맷 및 ISO 이미지 통합 탐색, 해제, 무결성 테스트, 분할 압축 엔진
@@ -23,6 +24,7 @@ class ArchiveFormat:
     TAR = "TAR"
     TAR_GZ = "TAR.GZ"
     TAR_BZ2 = "TAR.BZ2"
+    TAR_ZST = "TAR.ZST"
     TAR_XZ = "TAR.XZ"
     CAB = "CAB"
     ISO = "ISO"
@@ -41,6 +43,8 @@ class ArchiveManager:
         ext = file_path.lower()
 
         # 복합 확장자 검사
+        if ext.endswith((".tar.zst", ".tzst")):
+            return ArchiveFormat.TAR_ZST
         if ext.endswith('.tar.gz') or ext.endswith('.tgz'):
             return ArchiveFormat.TAR_GZ
         elif ext.endswith('.tar.bz2') or ext.endswith('.tbz2'):
@@ -108,7 +112,7 @@ class ArchiveManager:
             items = KoreanFormatHandler.list_alz(file_path)
         elif fmt == ArchiveFormat.EGG:
             items = KoreanFormatHandler.list_egg(file_path)
-        elif fmt in [ArchiveFormat.TAR, ArchiveFormat.TAR_GZ, ArchiveFormat.TAR_BZ2, ArchiveFormat.TAR_XZ]:
+        elif fmt in [ArchiveFormat.TAR, ArchiveFormat.TAR_GZ, ArchiveFormat.TAR_BZ2, ArchiveFormat.TAR_XZ, ArchiveFormat.TAR_ZST]:
             items = TarHandler.list_contents(file_path)
         elif fmt == ArchiveFormat.SEVEN_ZIP:
             items = SevenZipHandler.list_contents(file_path, password=password)
@@ -123,7 +127,7 @@ class ArchiveManager:
 
         total_uncompressed = sum(item.get("size", 0) for item in items if not item.get("is_dir"))
         total_compressed = sum(item.get("compressed_size", 0) for item in items if not item.get("is_dir"))
-        if total_compressed == 0:
+        if total_compressed == 0 or fmt.startswith("TAR"):
             total_compressed = os.path.getsize(file_path)
 
         file_count = sum(1 for item in items if not item.get("is_dir"))
@@ -249,7 +253,7 @@ class ArchiveManager:
             extracted = KoreanFormatHandler.extract_alz(file_path, final_dest_dir, progress_callback, selected_files)
         elif fmt == ArchiveFormat.EGG:
             extracted = KoreanFormatHandler.extract_egg(file_path, final_dest_dir, progress_callback, selected_files)
-        elif fmt in [ArchiveFormat.TAR, ArchiveFormat.TAR_GZ, ArchiveFormat.TAR_BZ2, ArchiveFormat.TAR_XZ]:
+        elif fmt in [ArchiveFormat.TAR, ArchiveFormat.TAR_GZ, ArchiveFormat.TAR_BZ2, ArchiveFormat.TAR_XZ, ArchiveFormat.TAR_ZST]:
             extracted = TarHandler.extract(file_path, final_dest_dir, selected_files, progress_callback)
         elif fmt == ArchiveFormat.SEVEN_ZIP:
             extracted = SevenZipHandler.extract(file_path, final_dest_dir, selected_files, password, progress_callback)
@@ -292,7 +296,9 @@ class ArchiveManager:
             return out_file
         elif fmt == "7Z":
             return SevenZipHandler.compress(source_paths, output_path, password=password, level=level, progress_callback=progress_callback)
-        elif fmt in ["TAR.GZ", "TAR.XZ", "TAR.BZ2", "TAR", "TGZ", "TXZ"]:
+        elif fmt in ["TAR.ZST", "TAR.GZ", "TAR.XZ", "TAR.BZ2", "TAR", "TGZ", "TXZ"]:
+            if fmt == "TAR.ZST" and not output_path.lower().endswith((".tar.zst", ".tzst")):
+                raise ValueError("TAR.ZST requires .tar.zst or .tzst")
             return TarHandler.compress(source_paths, output_path, preset=preset, progress_callback=progress_callback)
         else:
             return ZipHandler.compress(source_paths, output_path, preset=preset, level=level, password=password, progress_callback=progress_callback)

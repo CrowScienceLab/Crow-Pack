@@ -1,6 +1,6 @@
-# CrowPack v1.7
+# CrowPack v1.8
 
-1.7은 Command Hub 디자인을 적용하고, 진행 안내·인코딩·PDF 분석의 한영 표시와 압축 해제 및 업데이트 검증을 개선한 버전입니다.
+1.8에서는 압축 형식에 TAR.ZST를 추가했습니다. 도구 창에서 스마트 ZIP, 안전 분석, 중복 찾기, ZIP 복구, 증분 백업을 실행하고 작업을 순서대로 처리할 수 있습니다. [사용법과 제한 사항](docs/RELEASE-1.8.md)을 확인하세요.
 
 ## 1.6 변경 사항
 
@@ -22,8 +22,8 @@
 - 자연 정렬 CBZ 이미지 문서 생성 및 탐색·선택 해제·미리보기.
 - 다섯 기능이 항상 보이는 도구 화면, 단순 목록형 설정, 새 CrowPack 앱 아이콘.
 - Windows 클래식 우클릭 메뉴 및 사용자별 확장자 등록.
-- 실행 시 GitHub 최신 릴리스를 확인하고, 사용자 승인 후 설치 파일을 내려받아 SHA-256 검증 후 업데이트.
-- Microsoft Store 설치판은 Microsoft Store에서 업데이트.
+- 일반 실행본은 실행 시 GitHub 최신 릴리스를 확인하고, 사용자 승인 후 설치 파일을 내려받아 SHA-256 검증 후 업데이트.
+- MSIX는 실행 시와 수동 확인 시 Microsoft Store에서만 조회합니다. 새 버전이 있으면 동의 후 제품 페이지에서 업데이트를 선택합니다. Store 자체 자동 업데이트 설정은 유지됩니다.
 - 첫 실행 또는 설정에서 파일 형식별 연결 상태 확인, Windows 기본 앱 설정 열기, 설치본의 바탕화면 바로가기 만들기.
 
 보안·Windows 정책·검증 범위는 [v1.5 검증 문서](docs/V1.5-VALIDATION.md)를 참고하세요.
@@ -41,7 +41,7 @@ CrowPack은 Windows 10/11용 압축 파일 생성·해제 및 ISO 이미지 탐�
 |---|---:|---:|---:|---|
 | ZIP | O | O | O | AES-256 비밀번호 지원 |
 | 7Z | O | O | O | AES 암호화, `py7zr>=1.1.3` |
-| TAR/GZ/BZ2/XZ | O | O | O | 링크 및 특수 파일 차단 |
+| TAR/GZ/BZ2/XZ/ZST | O | O | O | 링크 및 특수 파일 차단 |
 | RAR | O | O | - | `rarfile` 외부 백엔드 필요 |
 | CAB | 제한 | O | - | Windows `expand.exe` 사용 |
 | ALZ/EGG | O | 실험적 | - | 일부 변형·분할·암호화 파일 미지원 |
@@ -96,7 +96,7 @@ py -3.12 -m venv .venv
 압축 생성·해제와 ISO 파일 복사를 확인한 뒤 배포하세요.
 
 Inno Setup 6을 설치한 뒤 `build_installer.bat`를 실행하면
-`release\CrowPack-v1.7-Setup-x64.exe` 설치본이 만들어집니다. 설치는 현재 사용자 영역에
+`release\CrowPack-v1.8-Setup-x64.exe` 설치본이 만들어집니다. 설치는 현재 사용자 영역에
 진행되므로 관리자 권한이 필요하지 않으며 시작 메뉴와 선택형 바탕 화면 바로가기를 제공합니다.
 
 Microsoft Store용 MSIX는 Windows SDK의 `makeappx.exe`가 있는 환경에서 다음 명령으로 만듭니다.
@@ -105,7 +105,7 @@ Microsoft Store용 MSIX는 Windows SDK의 `makeappx.exe`가 있는 환경에서 
 build_msix.bat --makeappx "C:\path\to\x64\makeappx.exe"
 ```
 
-결과는 `release\CrowPack-v1.7-Store-x64.msix`이며 Store ID는 `9NPBKL0XTKQ7`입니다.
+결과는 `release\CrowPack-v1.8-Store-x64.msix`이며 Store ID는 `9NPBKL0XTKQ7`입니다.
 
 ## 보안 동작
 
@@ -133,3 +133,10 @@ CrowPack은 사용자 파일을 외부 서버로 전송하지 않으며 모든 �
 ## 저작권 및 공식 원본
 
 © 2026 Crow Science Lab. 수정·재배포 허락, 출처 표기 및 제3자 구성요소의 이용 조건은 [NOTICE.md](NOTICE.md)를 참고하세요.
+
+## 소스 출처 확인
+
+도움말의 SHA-256 앞 16자리와 배포본의 CROWPACK-SOURCE.json을 공식 배포본과 대조할 수 있습니다.
+소스 루트에서 `python tools/fingerprint.py`로 파일 변경을 검사합니다. 줄 끝은 LF로 통일해 계산합니다.
+허가받은 변경과 NOTICE.md를 검토한 뒤 `python tools/fingerprint.py --write`로 갱신하고 EXE를 다시 빌드하세요.
+이 지문은 서명이 아니므로 변조자가 함께 교체할 수 있습니다. 신뢰할 수 있는 공식 원본과 대조하세요.

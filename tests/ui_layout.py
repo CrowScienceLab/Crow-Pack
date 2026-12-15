@@ -19,10 +19,10 @@ def main():
         for width, height in ((680, 460), (780, 520), (960, 620))
         for language in ("ko", "en")
         for theme in ("dark", "bright-skyblue", "white-pink")
-        for view in ("home", "tools", "settings", "privacy", "split", "batch", "cbz")
+        for view in ("home", "tools", "settings", "privacy", "split", "batch", "cbz", "smart", "inspect", "duplicates", "backup", "recover")
     ]
     results = []
-    output = Path("work/ui-qa") / ("scale-" + os.environ.get("QT_SCALE_FACTOR", "1"))
+    output = Path("tmp/qa18/ui-qa") / ("scale-" + os.environ.get("QT_SCALE_FACTOR", "1"))
     output.mkdir(parents=True, exist_ok=True)
 
     def step():
@@ -40,7 +40,7 @@ def main():
             document.querySelectorAll('.layer-modal-backdrop').forEach(x=>x.classList.remove('active'));
             showHomeView();
             if ('{view}' === 'tools') openPackTools([], 'convert');
-            if (['privacy','split','batch','cbz'].includes('{view}')) openPackTools([], '{view}');
+            if (['privacy','split','batch','cbz','smart','inspect','duplicates','backup','recover'].includes('{view}')) openPackTools([], '{view}');
             if ('{view}' === 'settings') document.getElementById('packSettings').classList.add('active');
         """
 
@@ -65,9 +65,9 @@ def main():
                     if(body.scrollHeight > body.clientHeight+1 && getComputedStyle(body).overflowY === 'hidden')
                         errors.push('modal content clipped');
                 }}
-                if(['tools','privacy','split','batch','cbz'].includes('{view}')) {{
+                if(['tools','privacy','split','batch','cbz','smart','inspect','duplicates','backup','recover'].includes('{view}')) {{
                     const tabs=[...document.querySelectorAll('.pack-tool-tab')];
-                    if(tabs.length !== 5 || tabs.some(x=>!x.offsetWidth)) errors.push('five tools not visible');
+                    if(tabs.length !== 10 || tabs.some(x=>!x.offsetWidth)) errors.push('ten tools not visible');
                     for (const tab of tabs) {{
                         const label = tab.lastElementChild;
                         if(label.scrollHeight > label.clientHeight+1) errors.push('tool label clipped');

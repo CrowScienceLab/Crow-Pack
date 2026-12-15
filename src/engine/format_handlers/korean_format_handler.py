@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 """
 CrowPack - Korean Format Handler (ALZ & EGG)
 한국 특화 압축 포맷인 ALZ 및 EGG 아카이브를 순수 파이썬으로 파싱하고 해제하는 엔진
@@ -10,7 +11,7 @@ import struct
 import zlib
 from typing import Any, Dict, List
 
-from ..archive_safety import DEFAULT_POLICY, member_is_selected, safe_destination, validate_entries
+from ..archive_safety import DEFAULT_POLICY, member_selector, safe_destination, validate_entries
 from ..encoding_helper import normalize_korean_text, smart_decode_filename
 
 
@@ -146,8 +147,9 @@ class KoreanFormatHandler:
         total_items = len(items)
 
         with open(file_path, 'rb') as f:
+            matches = member_selector(selected_files)
             for idx, item in enumerate(items):
-                if not member_is_selected(item['name'], selected_files):
+                if not matches(item['name']):
                     continue
                 if progress_callback:
                     progress_callback(idx + 1, total_items, item["name"])
@@ -269,8 +271,9 @@ class KoreanFormatHandler:
         total_items = len(items)
 
         with open(file_path, 'rb') as f:
+            matches = member_selector(selected_files)
             for idx, item in enumerate(items):
-                if not member_is_selected(item['name'], selected_files):
+                if not matches(item['name']):
                     continue
                 if progress_callback:
                     progress_callback(idx + 1, total_items, item["name"])

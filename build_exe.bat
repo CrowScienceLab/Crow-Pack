@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 > nul
 echo ===================================================
-echo   CrowPack v1.7 - EXE 빌드 스크립트
+echo   CrowPack v1.8 - EXE 빌드 스크립트
 echo ===================================================
 echo.
 if defined CROW_PYTHON if exist "%CROW_PYTHON%" goto :python_ready
@@ -23,10 +23,12 @@ if exist ".venv\Scripts\python.exe" (
 echo 의존성과 PyInstaller를 설치합니다...
 echo.
 
+"%CROW_PYTHON%" tools\fingerprint.py || exit /b 1
 "%CROW_PYTHON%" -m pip install -e ".[build]" || exit /b 1
 "%CROW_PYTHON%" -m PyInstaller --noconfirm --clean --onedir --windowed ^
     --add-data "src/ui;src/ui" ^
     --add-data "assets;assets" ^
+    --add-data "CROWPACK-SOURCE.json;." ^
     --add-data "NOTICE.md;." ^
     --icon "assets/CrowPack.ico" ^
     --version-file "installer/version_info.txt" ^

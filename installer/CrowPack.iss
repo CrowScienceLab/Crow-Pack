@@ -1,6 +1,6 @@
 #define MyAppName "CrowPack"
-#define MyAppVersion "1.7"
-#define MyAppDisplayVersion "v1.7"
+#define MyAppVersion "1.8"
+#define MyAppDisplayVersion "v1.8"
 #define MyAppPublisher "Crow Science Lab"
 #define MyAppExeName "CrowPack.exe"
 
@@ -16,7 +16,7 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppDisplayVersion}
 AppPublisher={#MyAppPublisher}
-VersionInfoVersion=1.7.0.0
+VersionInfoVersion=1.8.0.0
 VersionInfoCopyright=Copyright (c) 2026 Crow Science Lab
 DefaultDirName={localappdata}\Programs\CrowPack
 DefaultGroupName=CrowPack
@@ -25,7 +25,7 @@ PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\release
-OutputBaseFilename=CrowPack-v1.7-Setup-x64
+OutputBaseFilename=CrowPack-v1.8-Setup-x64
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern

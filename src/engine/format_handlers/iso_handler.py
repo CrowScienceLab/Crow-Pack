@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 """Safe ISO 9660/Joliet/Rock Ridge image creation and extraction."""
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from ..archive_safety import (
     DEFAULT_POLICY,
     ArchiveSecurityError,
     copy_stream_limited,
+    member_selector,
     normalize_member_name,
     safe_destination,
     validate_entries,
@@ -282,17 +284,8 @@ class IsoHandler:
             iso.open(file_path)
             path_mode, entries = cls._scan(iso)
 
-            selected = None
-            if selected_files is not None:
-                selected = {name.replace("\\", "/").rstrip("/") for name in selected_files}
-
-            def is_selected(entry):
-                if selected is None:
-                    return True
-                name = entry["name"].rstrip("/")
-                return any(name == choice or name.startswith(f"{choice}/") for choice in selected)
-
-            chosen = [entry for entry in entries if is_selected(entry)]
+            matches = member_selector(selected_files)
+            chosen = [entry for entry in entries if matches(entry["name"])]
             validate_entries(chosen)
             total = len(chosen)
 

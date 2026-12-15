@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 """
 CrowPack - 7Z, RAR & Miscellaneous Formats Handler
 7Z, RAR, CAB 아카이브 압축, 해제, 무결성 테스트, 파일 추가/삭제 핸들러
@@ -16,7 +17,7 @@ from ..archive_safety import (
     DEFAULT_POLICY,
     copy_stream_limited,
     iter_source_files,
-    member_is_selected,
+    member_selector,
     safe_destination,
     validate_entries,
 )
@@ -98,9 +99,10 @@ class SevenZipHandler:
             infos = archive.list()
             chosen = []
             entries = []
+            matches = member_selector(selected_files)
             for info in infos:
                 clean_name = normalize_korean_text(info.filename).replace('\\', '/')
-                if not member_is_selected(clean_name, selected_files):
+                if not matches(clean_name):
                     continue
                 chosen.append(info.filename)
                 destination = safe_destination(target_dir, info.filename)
@@ -206,9 +208,10 @@ class RarHandler:
             infolist = rf.infolist()
             chosen_infos = []
             entries = []
+            matches = member_selector(selected_files)
             for info in infolist:
                 clean_name = normalize_korean_text(info.filename).replace('\\', '/')
-                if not member_is_selected(clean_name, selected_files):
+                if not matches(clean_name):
                     continue
                 chosen_infos.append((info, clean_name))
                 entries.append({

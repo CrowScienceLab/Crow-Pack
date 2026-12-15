@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 """Local-only PDF analysis, structural cleanup, image optimization and raster fallback."""
 
 from __future__ import annotations

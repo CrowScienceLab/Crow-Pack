@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.7"
+VERSION = "1.8"
 PACKAGE_DIR = ROOT / "build" / "msix" / "CrowPack"
 OUTPUT = ROOT / "release" / f"CrowPack-v{VERSION}-Store-x64.msix"
 

@@ -1,12 +1,15 @@
 """Produce the versioned installer, portable, source, and checksum release artifacts."""
 import argparse
 import hashlib
+import json
 import subprocess
 import zipfile
 from pathlib import Path
 
+from fingerprint import MANIFEST, verify
+
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = '1.7'
+VERSION = '1.8'
 OUTPUT = ROOT / 'release'
 
 
@@ -43,6 +46,11 @@ def main():
             source_files[relative.as_posix()] = path
         elif name in args.include:
             raise FileNotFoundError(path)
+    record = verify()
+    if json.loads((dist / "_internal" / MANIFEST.name).read_text("utf8")) != record:
+        raise ValueError("Rebuild CrowPack.exe from the current sources")
+    for name in [*record["files"], MANIFEST.name, "assets/PYWINRT-LICENSE.txt", "assets/ZSTD-LICENSE.txt", "assets/BACKPORTS-ZSTD-LICENSE.txt"]:
+        source_files[name] = ROOT / name
     portable = OUTPUT / f'CrowPack-v{VERSION}-Portable-x64.zip'
     with zipfile.ZipFile(portable, 'w', zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for path in sorted(dist.rglob('*')):

@@ -5,7 +5,7 @@
   <meta name="author" content="Crow Science Lab">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' qrc:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
-  <title>CrowPack v1.7 - 압축과 풀기 앱</title>
+  <title>CrowPack v1.8 - 압축과 풀기 앱</title>
   <link rel="stylesheet" href="style.css">
   <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
 </head>
@@ -22,7 +22,7 @@
         <div class="brand-title-wrap">
           <span class="brand-text">
             CrowPack
-            <span class="brand-badge">v1.7</span>
+            <span class="brand-badge">v1.8</span>
           </span>
           <span class="brand-subtext">압축과 풀기 앱</span>
         </div>
@@ -267,6 +267,7 @@
                   <option value="ZIP">ZIP (표준 호환)</option>
                   <option value="7Z">7Z (초고압축)</option>
                   <option value="TAR.GZ">TAR.GZ (리눅스 배포)</option>
+                  <option value="TAR.ZST">TAR.ZST (Zstandard)</option>
                   <option value="TAR.XZ">TAR.XZ (리눅스 고압축)</option>
                 </select>
               </div>
@@ -470,11 +471,12 @@
         <div class="info-brand-card">
           <div style="width: 44px; height: 44px; flex-shrink: 0;" id="infoCrowLogo"></div>
           <div style="flex: 1; min-width: 0;">
-            <h4 class="theme-heading" style="font-size: 13px; font-weight: 700;">CrowPack v1.7</h4>
+            <h4 class="theme-heading" style="font-size: 13px; font-weight: 700;">CrowPack v1.8</h4>
             <p class="theme-accent-text" style="font-size: 11px; font-weight: 600;" data-i18n="info.author">© 2026 Crow Science Lab</p>
+            <small id="sourceFingerprint" style="font: 10px monospace"></small>
             <p style="font-size: 10px; color: var(--text-muted);" data-i18n="info.summary">압축 파일과 ISO 이미지를 안전하게 탐색·복사</p>
           </div>
-          <span class="info-version-pill" data-i18n="info.version">버전 v1.7</span>
+          <span class="info-version-pill" data-i18n="info.version">버전 v1.8</span>
         </div>
 
         <div class="info-help-copy" data-i18n-html="info.help">

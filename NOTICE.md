@@ -12,3 +12,7 @@ Copying, modifying, or redistributing CrowPack's original code and assets requir
 제3자 구성요소에는 각 구성요소의 이용 조건이 적용됩니다. Third-party components remain subject to their own terms, including the [Lucide attribution](assets/LUCIDE-LICENSE.txt) for the icon source tooling.
 
 Windows 바로가기에는 pywin32를 사용합니다. Windows shortcuts use pywin32. [COM license](assets/PYWIN32-COM-LICENSE.txt) · [Win32 license](assets/PYWIN32-WIN32-LICENSE.txt).
+
+Microsoft Store 업데이트 조회에는 PyWinRT를 사용합니다. Microsoft Store update checks use [PyWinRT](assets/PYWINRT-LICENSE.txt).
+
+TAR.ZST 지원 / TAR.ZST support: [backports.zstd](assets/BACKPORTS-ZSTD-LICENSE.txt), [Zstandard](assets/ZSTD-LICENSE.txt).

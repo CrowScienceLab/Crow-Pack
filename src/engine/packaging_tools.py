@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 """Safe, reusable v1.5 packaging operations; no GUI or stored passwords."""
 
 import hashlib
@@ -12,9 +13,9 @@ import zipfile
 from pathlib import Path
 
 from .archive_manager import ArchiveManager
-from .archive_safety import iter_source_files, member_is_selected, safe_destination, validate_entries
+from .archive_safety import iter_source_files, member_selector, safe_destination, validate_entries
 
-FORMATS = {"ZIP": ".zip", "7Z": ".7z", "TAR": ".tar", "TAR.GZ": ".tar.gz", "TAR.BZ2": ".tar.bz2", "TAR.XZ": ".tar.xz"}
+FORMATS = {"TAR.ZST": ".tar.zst", "ZIP": ".zip", "7Z": ".7z", "TAR": ".tar", "TAR.GZ": ".tar.gz", "TAR.BZ2": ".tar.bz2", "TAR.XZ": ".tar.xz"}
 IMAGES = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif"}
 
 
@@ -149,7 +150,8 @@ class DragExportManager:
             raise ValueError("추출할 항목을 선택하세요.")
         info = ArchiveManager.list_archive(source, password=password)
         validate_entries(info["items"])
-        chosen = [e for e in info["items"] if member_is_selected(e["name"], selected)]
+        matches = member_selector(selected)
+        chosen = [e for e in info["items"] if matches(e["name"])]
         if not chosen:
             raise ValueError("선택 항목을 찾을 수 없습니다.")
         target = self.session / str(uuid.uuid4())

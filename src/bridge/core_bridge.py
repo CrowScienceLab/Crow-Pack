@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2026 Crow Science Lab
 """
 CrowPack - PySide6 WebChannel Core Bridge
-UI와 파이썬 아카이브 엔진 간의 네이티브 양방향 브릿지 (CrowPack v1.7)
+UI와 파이썬 아카이브 엔진 간의 네이티브 양방향 브릿지 (CrowPack v1.8)
 """
 
 import hashlib
@@ -13,12 +13,14 @@ import ssl
 import subprocess
 import tempfile
 import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from http.client import HTTPException
 from pathlib import Path
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QSettings, Qt, QUrl, Signal, Slot
+from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QSettings, Qt, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QImageReader
 from PySide6.QtWidgets import QFileDialog
 
@@ -37,7 +39,7 @@ class CoreBridge(ToolsBridge):
     _IMAGE_PREVIEW_EXTENSIONS = {".bmp", ".gif", ".jpeg", ".jpg", ".png", ".webp"}
     _MAX_IMAGE_PREVIEW_BYTES = 20 * 1024**2
     _MAX_IMAGE_PREVIEW_PIXELS = 40_000_000
-    APP_VERSION = "1.7"
+    APP_VERSION = "1.8"
     RELEASE_TAG = f"v{APP_VERSION}"
     STORE_ID = "9NPBKL0XTKQ7"
     STORE_URL = f"ms-windows-store://pdp/?productid={STORE_ID}"
@@ -61,8 +63,10 @@ class CoreBridge(ToolsBridge):
     def __init__(self, parent_widget=None):
         super().__init__()
         self.parent_widget = parent_widget
+        self._store_query = None
         self._update_check_job = None
         self._update_job = None
+        self._offered_installer = None
 
     @staticmethod
     def _version_tuple(version: str) -> tuple[int, int, int, int]:
@@ -72,7 +76,7 @@ class CoreBridge(ToolsBridge):
         return tuple(int(value or 0) for value in match.groups())
 
     @staticmethod
-    def _is_packaged() -> bool:
+    def _is_packaged() -> bool | None:
         """Return whether Windows launched this process with an MSIX package identity."""
         if os.name != "nt":
             return False
@@ -81,20 +85,30 @@ class CoreBridge(ToolsBridge):
 
             length = ctypes.c_uint32(0)
             # A packaged process returns ERROR_INSUFFICIENT_BUFFER for the size probe.
-            return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None) == 122
+            status = ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None)
+            # Only APPMODEL_ERROR_NO_PACKAGE positively identifies a desktop install.
+            return {122: True, 15700: False}.get(status)
         except (AttributeError, OSError):
-            return False
+            return None
 
     @Slot(result=str)
     def getDistributionInfo(self) -> str:
         from ..engine.shell_integration import is_registered_installation
 
+        try:
+            record = Path(__file__).resolve().parents[2] / "CROWPACK-SOURCE.json"
+            digest = json.loads(record.read_text("utf8"))["sha256"]
+            if not re.fullmatch("[0-9a-f]{64}", digest):
+                digest = ""
+        except (OSError, ValueError, KeyError, TypeError):
+            digest = ""
         packaged = self._is_packaged()
-        desktop_setup = packaged or is_registered_installation()
+        desktop_setup = packaged is True or (packaged is False and is_registered_installation())
         seen_setup = QSettings('Crow Science Lab', 'CrowPack').value(self._windows_setup_key(packaged), False, type=bool)
         return json.dumps({
+            "source_sha256": digest,
             "packaged": packaged,
-            "channel": "microsoft-store" if packaged else "github",
+            "channel": "unknown" if packaged is None else ("microsoft-store" if packaged else "github"),
             "store_id": self.STORE_ID,
             "store_url": self.STORE_URL,
             "desktop_setup": desktop_setup,
@@ -141,7 +155,7 @@ class CoreBridge(ToolsBridge):
         if len(raw) > cls.MAX_RELEASE_RESPONSE_BYTES:
             raise ValueError('GitHub 릴리스 응답의 크기가 허용 범위를 벗어났습니다.')
         release = json.loads(raw)
-        if not isinstance(release, dict):
+        if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
             raise ValueError('GitHub 응답이 올바른 릴리스 정보가 아닙니다.')
         return release
 
@@ -150,12 +164,12 @@ class CoreBridge(ToolsBridge):
         """압축 파일 선택 다이얼로그"""
         filter_str = (
             self._ui_text("모든 지원 파일", "All supported files")
-            + " (*.zip *.cbz *.alz *.egg *.7z *.rar *.tar *.tar.gz *.tgz *.tar.bz2 *.tbz2 *.tar.xz *.txz *.cab *.iso);;"
+            + " (*.zip *.cbz *.alz *.egg *.7z *.rar *.tar *.tar.gz *.tgz *.tar.bz2 *.tbz2 *.tar.zst *.tzst *.tar.xz *.txz *.cab *.iso);;"
             "ZIP 아카이브 (*.zip);;"
             "알집 ALZ / EGG (*.alz *.egg);;"
             "7-Zip 아카이브 (*.7z);;"
             "WinRAR 아카이브 (*.rar);;"
-            "TAR 아카이브 (*.tar *.tar.gz *.tar.bz2 *.tar.xz);;"
+            "TAR 아카이브 (*.tar *.tar.gz *.tar.bz2 *.tar.zst *.tzst *.tar.xz);;"
             "ISO 디스크 이미지 (*.iso);;"
             + self._ui_text("모든 파일 (*.*)", "All files (*.*)")
         )
@@ -441,6 +455,7 @@ class CoreBridge(ToolsBridge):
                 "ZIP": ".zip",
                 "7Z": ".7z",
                 "TAR.GZ": ".tar.gz",
+                "TAR.ZST": ".tar.zst",
                 "TAR.XZ": ".tar.xz",
                 "TAR.BZ2": ".tar.bz2",
                 "TAR": ".tar"
@@ -618,9 +633,43 @@ class CoreBridge(ToolsBridge):
         except Exception as e:
             return json.dumps({"success": False, "error": str(e)}, ensure_ascii=False)
 
-    @Slot(result=str)
-    def checkForUpdates(self) -> str:
-        """GitHub 최신 릴리스 태그와 현재 버전 비교"""
+    def _start_store_query(self):
+        # Start on the Qt UI thread with an owner for Store dialogs.
+        from winrt.runtime.interop import initialize_with_window
+        from winrt.windows.applicationmodel import Package
+        from winrt.windows.services.store import StoreContext
+
+        context = StoreContext.get_default()
+        initialize_with_window(context, int(self.parent_widget.winId()))
+        return Package.current.id.family_name, context.get_app_and_optional_store_package_updates_async()
+
+    def _check_store(self):
+        result = {"store_managed": True, "store_url": self.STORE_URL,
+                  "version": self.APP_VERSION, "success": False, "update_available": False}
+        try:
+            from winrt.windows.foundation import AsyncStatus
+
+            if self._store_query is None:
+                self._store_query = self._start_store_query()
+                self._store_deadline = time.monotonic() + 20
+            family, operation = self._store_query
+            if operation.status == AsyncStatus.STARTED:
+                if time.monotonic() < self._store_deadline:
+                    QTimer.singleShot(150, self._check_store)
+                    return
+                operation.cancel()
+                raise TimeoutError("Microsoft Store timeout")
+            # Store reports installed packages with updates, not target versions.
+            available = any(item.package.id.family_name == family for item in operation.get_results())
+            result.update(success=True, update_available=available)
+        except Exception as exc:
+            # Projection imports and COM failures must never fall back to GitHub.
+            result.update(error_code="store_error", error=str(exc))
+        self._store_query = None
+        self.updateCheckFinished.emit(json.dumps(result, ensure_ascii=False))
+
+    def _check_github(self) -> str:
+        self._offered_installer = None
         try:
             if not self.LATEST_RELEASE_API.startswith("https://api.github.com/"):
                 raise ValueError("허용되지 않은 업데이트 주소입니다.")
@@ -637,26 +686,20 @@ class CoreBridge(ToolsBridge):
             if not latest_tag:
                 raise ValueError("최신 릴리스 태그가 비어 있습니다.")
             update_available = self._version_tuple(latest_tag) > self._version_tuple(self.RELEASE_TAG)
-            store_managed = self._is_packaged()
-            installer = self._release_installer(release) if update_available and not store_managed else {}
-            message = (
-                f"새 릴리스 {latest_tag}을 사용할 수 있습니다."
-                if update_available
-                else "현재 최신 버전을 사용하고 있습니다."
-            )
+            installer = self._release_installer(release) if update_available else {}
+            if installer:
+                self._offered_installer = (latest_tag, installer)
             return json.dumps({
                 "success": True,
                 "version": self.APP_VERSION,
                 "latest_tag": latest_tag,
                 "update_available": update_available,
                 "release_url": release.get("html_url", ""),
-                "store_managed": store_managed,
-                "store_url": self.STORE_URL if store_managed else "",
-                "message": message,
+                "store_managed": False,
                 **installer,
             }, ensure_ascii=False)
 
-        except (urllib.error.URLError, TimeoutError, ValueError, OSError, RecursionError) as e:
+        except (HTTPException, ValueError, OSError, RecursionError) as e:
             if isinstance(e, urllib.error.HTTPError):
                 limited = e.code == 429 or (e.code == 403 and (e.headers or {}).get('X-RateLimit-Remaining') == '0')
                 code = 'rate_limit' if limited else 'http_error'
@@ -700,11 +743,21 @@ class CoreBridge(ToolsBridge):
     @Slot()
     def checkForUpdatesAsync(self):
         """Check for an update without blocking the application window."""
-        if self._update_check_job and self._update_check_job.is_alive():
+        if self._store_query is not None or (self._update_check_job and self._update_check_job.is_alive()):
+            return
+        packaged = self._is_packaged()
+        if packaged is None:
+            self.updateCheckFinished.emit(json.dumps({
+                "success": False, "update_available": False, "error_code": "channel_error",
+                "error": "Could not identify the update channel.",
+            }))
+            return
+        if packaged:
+            self._check_store()
             return
 
         def work():
-            self.updateCheckFinished.emit(self.checkForUpdates())
+            self.updateCheckFinished.emit(self._check_github())
 
         self._update_check_job = threading.Thread(target=work, daemon=True)
         self._update_check_job.start()
@@ -712,12 +765,23 @@ class CoreBridge(ToolsBridge):
     @Slot(str)
     def downloadAndInstallUpdate(self, latest_tag: str):
         """Revalidate, download, hash-check, and launch the approved GitHub installer."""
-        if self._is_packaged():
-            self.updateFinished.emit(json.dumps({"success": False, "error": "Microsoft Store에서 업데이트하세요."}, ensure_ascii=False))
+        if self._is_packaged() is not False:
+            self.updateFinished.emit(json.dumps({"success": False, "error": "GitHub 설치본으로 확인되지 않아 설치를 중지했습니다."}, ensure_ascii=False))
+            return
+        if self._job and self._job.is_alive():
+            self.updateFinished.emit(json.dumps({"success": False, "error": self._ui_text(
+                "대기열 작업이 끝나면 다시 시도하세요.", "Retry when the queue is empty.")}))
             return
         if self._update_job and self._update_job.is_alive():
             self.updateFinished.emit(json.dumps({"success": False, "error": "업데이트가 이미 진행 중입니다."}, ensure_ascii=False))
             return
+
+        # Bind approval to the exact asset shown before the user confirmed.
+        offered = self._offered_installer
+        if not offered or offered[0] != latest_tag:
+            self.updateFinished.emit(json.dumps({"success": False, "error": "업데이트를 다시 확인하세요."}))
+            return
+        self._offered_installer = None
 
         def work():
             part_path = None
@@ -733,6 +797,8 @@ class CoreBridge(ToolsBridge):
                 if str(release.get("tag_name", "")).casefold() != latest_tag.casefold():
                     raise ValueError("최신 릴리스가 변경되었습니다. 다시 확인해 주세요.")
                 installer = self._release_installer(release)
+                if installer != offered[1]:
+                    raise ValueError("설치 파일 정보가 변경되었습니다. 업데이트를 다시 확인하세요.")
                 update_dir = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "CrowPack" / "Updates"
                 update_dir.mkdir(parents=True, exist_ok=True)
                 final_path = update_dir / installer["asset_name"]
@@ -747,7 +813,7 @@ class CoreBridge(ToolsBridge):
                     part_path = Path(target.name)
                     while chunk := response.read(1024 * 1024):
                         received += len(chunk)
-                        if received > self.MAX_INSTALLER_BYTES:
+                        if received > installer["asset_size"]:
                             raise ValueError("업데이트 설치 파일이 허용 크기를 초과했습니다.")
                         target.write(chunk)
                         digest.update(chunk)
@@ -768,7 +834,7 @@ class CoreBridge(ToolsBridge):
                     "installer_path": str(final_path),
                     "message": "업데이트 설치를 시작합니다. CrowPack이 잠시 후 종료됩니다.",
                 }, ensure_ascii=False))
-            except (urllib.error.URLError, TimeoutError, ValueError, OSError, RecursionError, subprocess.SubprocessError) as exc:
+            except (HTTPException, ValueError, OSError, RecursionError, subprocess.SubprocessError) as exc:
                 if part_path:
                     try:
                         part_path.unlink(missing_ok=True)

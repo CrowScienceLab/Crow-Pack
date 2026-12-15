@@ -1,5 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Crow Science Lab | CrowPack | https://github.com/CrowScienceLab/Crow-Pack | NOTICE.md
 /**
- * CrowPack v1.7 - Frontend Interaction Logic
+ * CrowPack v1.8 - Frontend Interaction Logic
  * 칠흑 까마귀 테마, 툴바 컨텍스트 전환, 플로팅 툴팁 엔진 및 드래그앤드롭
  */
 
@@ -39,7 +40,7 @@ const AppState = {
 
 const IMAGE_PREVIEW_PATTERN = /\.(bmp|gif|jpe?g|png|webp)$/i;
 const PDF_FILE_PATTERN = /\.pdf$/i;
-const ARCHIVE_FILE_PATTERN = /\.(zip|7z|rar|tar|gz|tgz|bz2|tbz2|xz|txz|alz|egg|cab|iso|cbz)$/i;
+const ARCHIVE_FILE_PATTERN = /\.(zip|7z|rar|tar|gz|tgz|bz2|tbz2|xz|txz|tar\.zst|tzst|alz|egg|cab|iso|cbz)$/i;
 const EXEC_FILE_PATTERN = /\.(exe|msi|bat|cmd|ps1|vbs|js|scr|com)$/i;
 const ISO_PATTERN = /\.iso$/i;
 
@@ -131,7 +132,7 @@ const TRANSLATIONS = {
     'info.title': '도움말',
     'info.author': '© 2026 Crow Science Lab',
     'info.summary': '압축 파일과 ISO 이미지를 안전하게 탐색·복사',
-    'info.version': '버전 v1.7',
+    'info.version': '버전 v1.8',
     'info.linksTitle': '공식 링크 및 배포 채널',
     'info.linkGithubSub': '공식 원본 및 이슈 제보',
     'info.linkReleasesTitle': '릴리스 노트',
@@ -188,7 +189,7 @@ const TRANSLATIONS = {
     'info.title': 'Help & About',
     'info.author': '© 2026 Crow Science Lab',
     'info.summary': 'Safely browse, extract, and copy archives and ISO images',
-    'info.version': 'Version v1.7',
+    'info.version': 'Version v1.8',
     'info.linksTitle': 'Official Links & Channels',
     'info.linkGithubSub': 'Official source and issue tracker',
     'info.linkReleasesTitle': 'Release Notes',
@@ -1099,7 +1100,7 @@ function handleDroppedFiles(filePaths) {
   }
 
   const firstPath = filePaths[0];
-  const isArchive = /\.(zip|alz|egg|7z|rar|tar|gz|tgz|bz2|tbz2|xz|txz|cab|iso)$/i.test(firstPath);
+  const isArchive = /\.(zip|alz|egg|7z|rar|tar|gz|tgz|bz2|tbz2|xz|txz|tar\.zst|tzst|cab|iso)$/i.test(firstPath);
 
   // 1개 압축 파일 단독 드롭 시 -> 아카이브 열기
   if (isArchive && filePaths.length === 1 && !document.getElementById('modalNewCompress').classList.contains('active')) {
@@ -1388,7 +1389,7 @@ function initNativeBridge() {
         const status = document.getElementById('statExplorerSummary');
         if (status) status.textContent = message;
       });
-      console.log('PySide6 Native Bridge Connected (CrowPack v1.7)!');
+      console.log('PySide6 Native Bridge Connected (CrowPack v1.8)!');
 
       AppState.pyBridge.progressEvent.connect((current, total, file) => {
         updateProgress(current, total, file);
@@ -1483,18 +1484,6 @@ function initEvents() {
     };
     if (AppState.pdfInputPath) AppState.pyBridge.optimizePdfFile(preset, AppState.pdfInputPath, callback);
     else AppState.pyBridge.optimizePdfPreset(preset, callback);
-  };
-
-  document.getElementById('btnToolUpdate').onclick = () => {
-    if (!AppState.pyBridge) return;
-    AppState.pyBridge.checkForUpdates((resJson) => {
-      const result = JSON.parse(resJson);
-      if (result.success) {
-        alert(`CrowPack v${result.version}\n${result.message}`);
-      } else {
-        alert(`업데이트 확인 실패\n${result.error}`);
-      }
-    });
   };
 
   document.getElementById('btnToolAssociations').onclick = () => {

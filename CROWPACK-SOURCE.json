@@ -1,0 +1,31 @@
+{
+  "copyright": "© 2026 Crow Science Lab",
+  "upstream": "https://github.com/CrowScienceLab/Crow-Pack",
+  "version": "1.8",
+  "files": {
+    "main.py": "9e3f6b64ec3bcb5e39c479e8f10368c5000943b4e861230711c7d4cab02e246f",
+    "NOTICE.md": "213d953295ca2c5da4259b7dbcb04fe5dfd886164ba1229ed2083973f097f636",
+    "pyproject.toml": "42e6d596a715b8b82908736143c69cf6490fb84df868ce1762b5f4604691af2b",
+    "src/bridge/core_bridge.py": "8329e2aee72192f64371d173b42676edc744306840d6bac667b260fc14857940",
+    "src/bridge/tools_bridge.py": "9df8ccb75ca25b6b9844d839cb580a616bcf15697fa7587876a35ef4df39bf4a",
+    "src/engine/archive_manager.py": "98c92d2fc45868541bcebcb432b816fa0f7a8ea25822a2e1430b4e555d00d1b4",
+    "src/engine/archive_safety.py": "2117d923a6de8155bab80c34fef8ccbb4e47124803d8628f38bcf3cf5a19a01d",
+    "src/engine/encoding_helper.py": "1e761e66e58566deba99aa34b4dcc14fc39b7bbc56ae03016481d7b5e2d8ef75",
+    "src/engine/format_handlers/iso_handler.py": "e8c08b93b845ad5869bad1b1cbc928f85901d4d4cd3942cdfa60f6315ca1ef87",
+    "src/engine/format_handlers/korean_format_handler.py": "3fe5453f726660617c538fabf2738c1b1294433dbd11aa20e46cd7745015a9fc",
+    "src/engine/format_handlers/seven_zip_handler.py": "a05945ccffd708d25fc1b9d602df438bf327b80e6f186076d7f60a70095680ea",
+    "src/engine/format_handlers/tar_handler.py": "475d2ae2143e854d16fd47d5888a09acdb1d3d001faa051d53791c27e83c0f06",
+    "src/engine/format_handlers/zip_handler.py": "4caa732ac5a069df608eaaddb309d5635063c5804b5740f0322c37449632e4d1",
+    "src/engine/packaging_tools.py": "f6da606a16636b68eac593239e3b4adcf2be4d6fbdc48988e1f4ded818ec84d0",
+    "src/engine/pdf_optimizer.py": "c959eb258a3b0d205e5ff2413b43a774e65b90a1e375b6701a933c4aa92e6645",
+    "src/engine/shell_integration.py": "b951e983986e50c0ef94b3d2106839f72211a888ac68ae13f91ce1d0775d5b7c",
+    "src/engine/workflows.py": "aac93e2c47885ce56893074291abcdc1c855390328dc7223e4a609082307ba11",
+    "src/ui/app.js": "08c7951058997ae80e39af0b9c3c46fe90e1d7dcd8476ffe4e58c861c03b6062",
+    "src/ui/icons.js": "66f9cac88c586daedce843e412cfbd68675300c79c82045c41ce189f3f6b4875",
+    "src/ui/index.html": "27c49a6dc0053a7ff409da0ecadd8ba9093f93f01b8d2fd41d2b0cad4cc5933a",
+    "src/ui/packaging.js": "d9cbaa60cb9f0d4132b4ac6925ed1ebb9b66bbf690bd8f13e8b5c2aeefefd8de",
+    "src/ui/style.css": "80cef4312153a713e3de46c9bb9c16a0270624352af3ad0f786412981bcaf53c",
+    "tools/fingerprint.py": "0f2666542ed937f1a97fc133d4206bf3f411f2681e7b5fea6ea4ed200750ebf7"
+  },
+  "sha256": "798cdedecbf8fab033b90d1a5429c48e918b71f391be273afa3978cec2c3e174"
+}

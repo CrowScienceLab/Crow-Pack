@@ -108,7 +108,7 @@ def main() -> int:
             "if (document.querySelector('#navGroupHome #btnToolUpdate')) return false;"
             "document.getElementById('packToolsButton').click();"
             "if (!document.getElementById('packTools').classList.contains('active')) return false;"
-            "if (document.querySelectorAll('.pack-tool-tab').length !== 5) return false;"
+            "if (document.querySelectorAll('.pack-tool-tab').length !== 10) return false;"
             "if (document.querySelector('select#packAction') || document.getElementById('packExpected')) return false;"
             "if (document.documentElement.scrollHeight > innerHeight + 1) return false;"
             "document.getElementById('securityMode').value='private';"
